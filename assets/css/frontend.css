@@ -1,0 +1,629 @@
+/**
+ * Sharezel frontend styles.
+ *
+ * CLS strategy (see comments inline):
+ *  - Every button box has a fixed width/height set in CSS before any
+ *    JS runs, so nothing changes size once painted.
+ *  - Open/close and the native-share reveal use `transform`/`opacity`
+ *    only, which the CLS metric excludes from scoring by spec.
+ *  - The "sticky" style gets a real CSS resting position (left/right)
+ *    with no JS required; JS only nudges it afterward via `transform`,
+ *    never by rewriting `left`/`top` (which WOULD count toward CLS).
+ */
+
+.sharezel-menu {
+	--sharezel-icon-size: 46px;
+	--sharezel-gap: 10px;
+	--sharezel-radius: 999px; /* overridden per shape below */
+	box-sizing: border-box;
+}
+.sharezel-menu *,
+.sharezel-menu *::before,
+.sharezel-menu *::after {
+	box-sizing: inherit;
+}
+
+/* Shape variants only change border-radius. Sizing is identical across
+   shapes, so a shape change in Settings can never shift layout. */
+.sharezel-shape-circle  { --sharezel-radius: 999px; }
+.sharezel-shape-rounded { --sharezel-radius: 10px; }
+.sharezel-shape-square  { --sharezel-radius: 0; }
+
+/* ---------------------------------------------------------------
+ * Shared icon button box — fixed dimensions = zero CLS contribution
+ * ------------------------------------------------------------- */
+.sharezel-toggle,
+.sharezel-item {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	width: var(--sharezel-icon-size);
+	height: var(--sharezel-icon-size);
+	aspect-ratio: 1 / 1;
+	flex: 0 0 auto;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	border-radius: var(--sharezel-radius);
+	background: var(--sharezel-bg-color, #ffffff);
+	color: var(--sharezel-item-color, var(--sharezel-color, #2563eb));
+	cursor: pointer;
+	text-decoration: none;
+	line-height: 0;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+	-webkit-tap-highlight-color: transparent;
+}
+.sharezel-toggle svg,
+.sharezel-item-icon svg {
+	width: 20px;
+	height: 20px;
+	display: block;
+}
+.sharezel-toggle {
+	background: var(--sharezel-color, #2563eb);
+	color: #ffffff;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Labels add width, never height — so toggling "Show labels" in
+   Settings changes horizontal flow only, never the row's own box
+   height, and never mid-session since it's a save-time setting. */
+.sharezel-item-label { display: none; }
+.sharezel-menu[data-labels="1"] .sharezel-item {
+	width: auto;
+	min-width: var(--sharezel-icon-size);
+	padding: 0 14px 0 0;
+}
+.sharezel-menu[data-labels="1"] .sharezel-item-label {
+	display: inline-block;
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------
+ * Native Web Share button
+ *
+ * Hidden by default. Only ever unhidden by the tiny inline
+ * feature-detection script that runs synchronously immediately
+ * after this specific menu instance in the HTML stream (see
+ * class-sharezel-frontend.php) — never by the deferred frontend.js
+ * file, and never after first paint. That ordering is what keeps
+ * this reveal out of the CLS calculation entirely.
+ * ------------------------------------------------------------- */
+.sharezel-native-share { display: none; }
+.sharezel-menu.sharezel-webshare .sharezel-native-share { display: inline-flex; }
+
+/* ---------------------------------------------------------------
+ * Floating style
+ * ------------------------------------------------------------- */
+.sharezel-style-floating {
+	position: fixed;
+	top: var(--sharezel-offset, 40vh);
+	z-index: 9999;
+	display: flex;
+	flex-direction: column;
+	gap: var(--sharezel-gap);
+}
+.sharezel-style-floating.sharezel-position-right { right: 16px; align-items: flex-end; }
+.sharezel-style-floating.sharezel-position-left  { left: 16px;  align-items: flex-start; }
+
+.sharezel-style-floating .sharezel-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--sharezel-gap);
+	max-height: 0;
+	opacity: 0;
+	overflow: hidden;
+	pointer-events: none;
+	/* Only transform/opacity change on open — both are compositor-only
+	   and excluded from CLS scoring. Also user-input-triggered, which
+	   the CLS spec excludes on its own regardless. */
+	transform: translateY(-6px);
+	transition: max-height 0.22s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+.sharezel-style-floating .sharezel-list.is-open {
+	max-height: 600px;
+	opacity: 1;
+	pointer-events: auto;
+	transform: translateY(0);
+}
+
+/* ---------------------------------------------------------------
+ * Bar style
+ * ------------------------------------------------------------- */
+.sharezel-style-bar {
+	position: fixed;
+	left: 0;
+	right: 0;
+	z-index: 9999;
+	background: var(--sharezel-bg-color, #ffffff);
+	box-shadow: 0 -1px 6px rgba(0, 0, 0, 0.12);
+}
+.sharezel-style-bar.sharezel-position-bottom { bottom: 0; }
+.sharezel-style-bar.sharezel-position-top    { top: 0; }
+.sharezel-style-bar .sharezel-list {
+	display: flex;
+	justify-content: center;
+	gap: var(--sharezel-gap);
+	padding: 8px 12px;
+	max-width: 720px;
+	margin: 0 auto;
+}
+
+/* ---------------------------------------------------------------
+ * Inline / Inline-top style
+ *
+ * Server-rendered directly into the_content, so there is nothing for
+ * JS to change post-paint — this variant is CLS-safe by construction.
+ * ------------------------------------------------------------- */
+.sharezel-style-inline,
+.sharezel-style-inline_top {
+	display: block;
+	margin: 24px 0;
+}
+.sharezel-style-inline .sharezel-list,
+.sharezel-style-inline_top .sharezel-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--sharezel-gap);
+}
+
+/* ---------------------------------------------------------------
+ * Sticky style (fixed to the left/right of the content column)
+ *
+ * `left`/`right` here give it a real, immediately-usable resting
+ * position with zero JS required (this IS the no-JS fallback for
+ * this style — no separate noscript override needed). frontend.js
+ * only ever fine-tunes alignment against the theme's content column
+ * afterward using `transform: translateX()`, which is compositor-only
+ * and therefore cannot register as a layout shift no matter how late
+ * the script executes.
+ * ------------------------------------------------------------- */
+.sharezel-style-sticky {
+	position: fixed;
+	top: 50%;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	gap: var(--sharezel-gap);
+	/* translateY keeps it vertically centered; translateX (the --sharezel-x
+	   custom property) is the only part frontend.js ever touches, so the
+	   centering half of this transform is never overwritten by JS. */
+	transform: translate(var(--sharezel-x, 0px), -50%);
+	transition: opacity 0.25s ease;
+}
+.sharezel-style-sticky.sharezel-position-left  { left: 12px; }
+.sharezel-style-sticky.sharezel-position-right { right: 12px; }
+
+/* The outer .sharezel-menu wrapper is already flex-column above, but
+   that only stacks its direct children (toggle / list / count badge).
+   The icons themselves live one level deeper inside .sharezel-list,
+   which otherwise defaults to block — letting its inline-flex icon
+   children flow horizontally. Force that inner list vertical too. */
+.sharezel-style-sticky .sharezel-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--sharezel-gap);
+}
+
+/* Applied by frontend.js via IntersectionObserver once the footer
+   scrolls into view. Opacity/pointer-events only — no layout impact. */
+.sharezel-style-sticky.sharezel-hidden {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* ---------------------------------------------------------------
+ * Share count badge (Phase 2 — seeded social proof)
+ *
+ * Floating/sticky wrappers are already `display:flex; flex-direction:
+ * column`, so the badge (rendered as the wrapper's first child) simply
+ * stacks above the toggle/list with the existing gap — no extra rule
+ * needed there. Bar/inline/inline_top wrappers aren't flex containers
+ * themselves, so `.sharezel-has-count` turns them into a flex ROW only
+ * when a badge is actually present, keeping every existing layout
+ * completely unchanged for sites that don't use this feature.
+ * ------------------------------------------------------------- */
+.sharezel-menu.sharezel-has-count.sharezel-style-bar,
+.sharezel-menu.sharezel-has-count.sharezel-style-inline,
+.sharezel-menu.sharezel-has-count.sharezel-style-inline_top {
+	display: flex;
+	align-items: center;
+	gap: var(--sharezel-gap);
+}
+.sharezel-style-bar.sharezel-has-count .sharezel-list {
+	flex: 1 1 auto;
+}
+
+.sharezel-share-count {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1.2;
+	white-space: nowrap;
+	color: var(--sharezel-item-color, var(--sharezel-color, #2563eb));
+	background: var(--sharezel-bg-color, #ffffff);
+	padding: 4px 10px;
+	border-radius: var(--sharezel-radius, 999px);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+/* Inside a bar/inline row the badge sits directly beside the icons on
+   a surface that already has its own background, so it reads better
+   as plain text than as a second nested pill. */
+.sharezel-style-bar .sharezel-share-count,
+.sharezel-style-inline .sharezel-share-count,
+.sharezel-style-inline_top .sharezel-share-count {
+	background: transparent;
+	box-shadow: none;
+	padding: 0;
+}
+
+/* ---------------------------------------------------------------
+ * Motion preference
+ * ------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+	.sharezel-list,
+	.sharezel-qr-overlay,
+	.sharezel-qr-modal,
+	.sharezel-selection-popup,
+	.sharezel-exit-overlay,
+	.sharezel-exit-modal,
+	.sharezel-pin-overlay,
+	.sharezel-pin-modal {
+		transition: none !important;
+	}
+}
+
+/* ---------------------------------------------------------------
+ * QR code modal
+ * ------------------------------------------------------------- */
+.sharezel-qr-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 100000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(17, 24, 39, 0.55);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+	padding: 16px;
+	box-sizing: border-box;
+}
+.sharezel-qr-overlay.is-open {
+	opacity: 1;
+	pointer-events: auto;
+}
+.sharezel-qr-modal {
+	position: relative;
+	background: #ffffff;
+	color: #111827;
+	border-radius: 14px;
+	padding: 28px 24px 24px;
+	width: 100%;
+	max-width: 300px;
+	text-align: center;
+	box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+	transform: scale(0.96);
+	transition: transform 0.15s ease;
+}
+.sharezel-qr-overlay.is-open .sharezel-qr-modal {
+	transform: scale(1);
+}
+.sharezel-qr-close {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	width: 32px;
+	height: 32px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: 999px;
+	background: #f3f4f6;
+	color: #374151;
+	cursor: pointer;
+	padding: 0;
+}
+.sharezel-qr-close svg { width: 16px; height: 16px; }
+.sharezel-qr-title {
+	font-size: 15px;
+	font-weight: 600;
+	margin: 0 0 16px;
+}
+.sharezel-qr-code {
+	width: 200px;
+	height: 200px;
+	margin: 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 12px;
+	color: #6b7280;
+}
+.sharezel-qr-code svg {
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+.sharezel-qr-url {
+	margin: 14px 0 0;
+	font-size: 12px;
+	color: #6b7280;
+	word-break: break-all;
+}
+
+/* ---------------------------------------------------------------
+ * Text-selection share popup
+ * ------------------------------------------------------------- */
+.sharezel-selection-popup {
+	position: absolute;
+	z-index: 100000;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	background: #111827;
+	border-radius: 999px;
+	padding: 6px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+	opacity: 0;
+	transform: translateY(4px);
+	pointer-events: none;
+	transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.sharezel-selection-popup.is-open {
+	opacity: 1;
+	transform: translateY(0);
+	pointer-events: auto;
+}
+.sharezel-selection-item {
+	width: 32px;
+	height: 32px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--sharezel-item-color, #ffffff);
+	cursor: pointer;
+	padding: 0;
+}
+.sharezel-selection-item svg { width: 16px; height: 16px; }
+.sharezel-selection-item:hover,
+.sharezel-selection-item:focus-visible {
+	background: rgba(255, 255, 255, 0.15);
+}
+.sharezel-selection-copy { color: #ffffff; }
+
+/* ---------------------------------------------------------------
+ * Exit-intent share prompt
+ * ------------------------------------------------------------- */
+.sharezel-exit-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 100000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(17, 24, 39, 0.55);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+	padding: 16px;
+	box-sizing: border-box;
+}
+.sharezel-exit-overlay.is-open {
+	opacity: 1;
+	pointer-events: auto;
+}
+.sharezel-exit-modal {
+	position: relative;
+	background: #ffffff;
+	color: #111827;
+	border-radius: 14px;
+	padding: 32px 24px 24px;
+	width: 100%;
+	max-width: 360px;
+	text-align: center;
+	box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+	transform: scale(0.96);
+	transition: transform 0.15s ease;
+}
+.sharezel-exit-overlay.is-open .sharezel-exit-modal {
+	transform: scale(1);
+}
+.sharezel-exit-close {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	width: 32px;
+	height: 32px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: 999px;
+	background: #f3f4f6;
+	color: #374151;
+	cursor: pointer;
+	padding: 0;
+}
+.sharezel-exit-close svg { width: 16px; height: 16px; }
+.sharezel-exit-title {
+	font-size: 17px;
+	font-weight: 700;
+	line-height: 1.4;
+	margin: 0 0 20px;
+}
+.sharezel-exit-list {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 12px;
+}
+.sharezel-exit-item {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	width: 72px;
+	border: 0;
+	background: transparent;
+	color: #111827;
+	text-decoration: none;
+	cursor: pointer;
+	font-size: 12px;
+	padding: 4px;
+}
+.sharezel-exit-item-icon {
+	width: 44px;
+	height: 44px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	background: var(--sharezel-item-color, #2563eb);
+	color: #ffffff;
+	transition: transform 0.15s ease;
+}
+.sharezel-exit-item-icon svg { width: 20px; height: 20px; }
+.sharezel-exit-item:hover .sharezel-exit-item-icon,
+.sharezel-exit-item:focus-visible .sharezel-exit-item-icon {
+	transform: scale(1.08);
+}
+.sharezel-exit-item-label {
+	color: #374151;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 100%;
+}
+
+/* ---------------------------------------------------------------
+ * Pinterest multi-image picker
+ * ------------------------------------------------------------- */
+.sharezel-pin-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 100000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(17, 24, 39, 0.55);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+	padding: 16px;
+	box-sizing: border-box;
+}
+.sharezel-pin-overlay.is-open {
+	opacity: 1;
+	pointer-events: auto;
+}
+.sharezel-pin-modal {
+	position: relative;
+	background: #ffffff;
+	color: #111827;
+	border-radius: 14px;
+	padding: 28px 20px 20px;
+	width: 100%;
+	max-width: 420px;
+	max-height: 80vh;
+	overflow-y: auto;
+	box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+	transform: scale(0.96);
+	transition: transform 0.15s ease;
+}
+.sharezel-pin-overlay.is-open .sharezel-pin-modal {
+	transform: scale(1);
+}
+.sharezel-pin-close {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	width: 32px;
+	height: 32px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: 999px;
+	background: #f3f4f6;
+	color: #374151;
+	cursor: pointer;
+	padding: 0;
+	z-index: 1;
+}
+.sharezel-pin-close svg { width: 16px; height: 16px; }
+.sharezel-pin-title {
+	font-size: 15px;
+	font-weight: 600;
+	margin: 0 0 16px;
+	text-align: center;
+}
+.sharezel-pin-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 8px;
+}
+.sharezel-pin-thumb {
+	position: relative;
+	aspect-ratio: 1 / 1;
+	border: 2px solid transparent;
+	border-radius: 8px;
+	padding: 0;
+	overflow: hidden;
+	background: #f3f4f6;
+	cursor: pointer;
+	transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.sharezel-pin-thumb:hover,
+.sharezel-pin-thumb:focus-visible {
+	border-color: #e60023; /* Pinterest red — a clear "this will be the pin" hover cue */
+	transform: scale(1.03);
+}
+.sharezel-pin-thumb img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+/* ---------------------------------------------------------------
+ * Dark mode auto-detection
+ *
+ * Pure CSS, zero JS — `prefers-color-scheme` is evaluated by the
+ * browser before first paint, so this can never cause a layout
+ * shift or a visible "flash" of the wrong theme. Only applies when
+ * the "Auto dark mode" setting is on AND the admin's chosen
+ * background color is still light (see
+ * SHAREZEL_Frontend::is_light_color()) — a deliberately-chosen dark
+ * background is left exactly as configured either way. The
+ * `.sharezel-darkmode-auto` class and `--sharezel-bg-color-dark`
+ * variable are only ever added by the server for that combination.
+ * ------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+	.sharezel-menu.sharezel-darkmode-auto .sharezel-item {
+		background: var(--sharezel-bg-color-dark, var(--sharezel-bg-color));
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+	}
+	.sharezel-menu.sharezel-darkmode-auto.sharezel-style-bar .sharezel-list,
+	.sharezel-menu.sharezel-darkmode-auto.sharezel-style-bar {
+		background: var(--sharezel-bg-color-dark, var(--sharezel-bg-color));
+		box-shadow: 0 -1px 6px rgba(0, 0, 0, 0.5);
+	}
+	.sharezel-menu.sharezel-darkmode-auto .sharezel-item-label {
+		color: #f3f4f6;
+	}
+	.sharezel-menu.sharezel-darkmode-auto .sharezel-share-count {
+		background: var(--sharezel-bg-color-dark, var(--sharezel-bg-color));
+		color: #f3f4f6;
+	}
+}
